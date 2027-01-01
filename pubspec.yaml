@@ -1,7 +1,7 @@
 name: niskara_samayam
-description: Kerala prayer times app for Android and installable web.
+description: Kerala prayer times app for Android and installable web with offline data.
 publish_to: "none"
-version: 1.0.0+2
+version: 1.1.0+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   http: ^1.2.2
   intl: ^0.19.0
-  shared_preferences: ^2.3.2
+  hive_flutter: ^1.1.0
 
 dev_dependencies:
   flutter_test:
