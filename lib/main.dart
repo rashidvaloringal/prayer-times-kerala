@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -15,8 +14,6 @@ DateTime _keralaNow() => DateTime.now().toUtc().add(const Duration(hours: 5, min
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ml');
-  await Hive.initFlutter();
-  await Hive.openBox<String>('kerala_prayer_data');
   runApp(const NiskaraSamayamApp());
 }
 
@@ -52,61 +49,41 @@ class PrayerData {
 }
 
 class KeralaPrayerRepository {
-  KeralaPrayerRepository() : _box = Hive.box<String>('kerala_prayer_data');
-  final Box<String> _box;
-  final http.Client _client = http.Client();
+  static const int _locationCount = 140;
 
   Future<String> _get(String path) async {
-    Object? lastError;
-    for (final base in [_rawBase, _pagesBase]) {
-      try {
-        final response = await _client.get(Uri.parse('$base/$path'))
-            .timeout(const Duration(seconds: 25));
-        if (response.statusCode == 200 && response.body.isNotEmpty) return response.body;
-        lastError = Exception('HTTP ${response.statusCode} from data source');
-      } catch (e) {
-        lastError = e;
-      }
-    }
-    throw Exception('സെർവറിൽ നിന്ന് ഡാറ്റ ലഭിച്ചില്ല. ${lastError ?? ''}');
+    // All prayer data is bundled into the APK/PWA at build time.
+    // Runtime never contacts a server or requires an internet connection.
+    return rootBundle.loadString('assets/prayer_data/$path');
   }
 
   Future<List<PrayerPlace>> places() async {
-    String? raw;
-    try {
-      raw = await _get('index.json');
-      await _box.put('index', raw);
-    } catch (_) {
-      raw = _box.get('index');
-      if (raw == null) rethrow;
-    }
+    final raw = await _get('index.json');
     final decoded = jsonDecode(raw);
-    if (decoded is! List) throw const FormatException('സ്ഥലങ്ങളുടെ പട്ടിക ശരിയായ രൂപത്തിലല്ല.');
+    if (decoded is! List) {
+      throw const FormatException('സ്ഥലങ്ങളുടെ പട്ടിക ശരിയായ രൂപത്തിലല്ല.');
+    }
     final result = <PrayerPlace>[];
     for (final district in decoded) {
       if (district is! Map || district['locations'] is! List) continue;
       for (final item in district['locations']) {
         if (item is Map && item['id'] != null && item['name'] != null) {
           result.add(PrayerPlace(
-            id: '${item['id']}', name: '${item['name']}',
+            id: '${item['id']}',
+            name: '${item['name']}',
             district: '${district['name'] ?? ''}',
           ));
         }
       }
     }
-    if (result.isEmpty) throw Exception('ഡാറ്റയിൽ സ്ഥലങ്ങൾ കണ്ടെത്തിയില്ല.');
+    if (result.length != _locationCount) {
+      throw FormatException('ഡാറ്റയിൽ $_locationCount സ്ഥലങ്ങൾ പ്രതീക്ഷിച്ചു; ${result.length} ലഭിച്ചു.');
+    }
     return result;
   }
 
   Future<PrayerData> day(String id, DateTime date) async {
-    String? raw;
-    try {
-      raw = await _get('$id.json');
-      await _box.put('place:$id', raw);
-    } catch (_) {
-      raw = _box.get('place:$id');
-      if (raw == null) rethrow;
-    }
+    final raw = await _get('$id.json');
     final decoded = jsonDecode(raw);
     if (decoded is! Map || decoded['prayer_times'] is! List) {
       throw const FormatException('നിസ്കാര സമയ ഡാറ്റയുടെ രൂപം ശരിയല്ല.');
@@ -122,7 +99,9 @@ class KeralaPrayerRepository {
             times[field] = value.toString().trim();
           }
         }
-        if (times.length != fields.length) throw Exception('ചില സമയങ്ങൾ ഡാറ്റയിൽ ലഭ്യമല്ല.');
+        if (times.length != fields.length) {
+          throw Exception('ചില സമയങ്ങൾ ഡാറ്റയിൽ ലഭ്യമല്ല.');
+        }
         return PrayerData(key, times);
       }
     }
@@ -130,9 +109,9 @@ class KeralaPrayerRepository {
   }
 
   Future<int> downloadAll(void Function(int done, int total) onProgress) async {
-    final listRaw = await _get('index.json');
-    await _box.put('index', listRaw);
-    final decoded = jsonDecode(listRaw);
+    // Compatibility with the UI action: validate every bundled file locally.
+    final indexRaw = await _get('index.json');
+    final decoded = jsonDecode(indexRaw);
     if (decoded is! List) throw const FormatException('സ്ഥലങ്ങളുടെ പട്ടിക ശരിയല്ല.');
     final ids = <String>[];
     for (final district in decoded) {
@@ -142,32 +121,24 @@ class KeralaPrayerRepository {
         }
       }
     }
-    if (ids.isEmpty) throw Exception('ഡൗൺലോഡ് ചെയ്യാൻ സ്ഥലങ്ങൾ കണ്ടെത്തിയില്ല.');
+    if (ids.length != _locationCount) {
+      throw FormatException('എല്ലാ സ്ഥലങ്ങളുടെയും ഡാറ്റ ആപ്പിൽ ഉൾപ്പെട്ടിട്ടില്ല (${ids.length}/$_locationCount).');
+    }
     var done = 0;
-    final failures = <String>[];
     for (final id in ids) {
-      try {
-        final raw = await _get('$id.json');
-        final parsed = jsonDecode(raw);
-        if (parsed is! Map || parsed['prayer_times'] is! List) {
-          throw const FormatException('Invalid location JSON');
-        }
-        await _box.put('place:$id', raw);
-      } catch (_) {
-        failures.add(id);
+      final raw = await _get('$id.json');
+      final json = jsonDecode(raw);
+      if (json is! Map || json['prayer_times'] is! List) {
+        throw FormatException('$id.json ഡാറ്റ ശരിയല്ല.');
       }
       done++;
       onProgress(done, ids.length);
     }
-    if (failures.isNotEmpty) {
-      throw Exception('${failures.length} സ്ഥലങ്ങളുടെ ഡാറ്റ ഡൗൺലോഡ് ആയില്ല. വീണ്ടും ശ്രമിക്കുക.');
-    }
-    await _box.put('download_complete', 'true');
     return ids.length;
   }
 
-  bool get isDownloaded => _box.get('download_complete') == 'true';
-  int get cachedLocations => _box.keys.where((key) => key.toString().startsWith('place:')).length;
+  bool get isDownloaded => true;
+  int get cachedLocations => _locationCount;
 }
 
 class PrayerHomePage extends StatefulWidget {
@@ -214,7 +185,7 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
 
   String _friendly(Object e) {
     final value = e.toString().replaceFirst('Exception: ', '');
-    return value.length > 180 ? 'ഡാറ്റ ലഭിച്ചില്ല. ഇന്റർനെറ്റ് പരിശോധിക്കുക അല്ലെങ്കിൽ മുഴുവൻ ഡാറ്റ ഡൗൺലോഡ് ചെയ്യുക.' : value;
+    return value.length > 180 ? 'ഡാറ്റ ലഭിച്ചില്ല. ഇന്റർനെറ്റ് പരിശോധിക്കുക അല്ലെങ്കിൽ ഓഫ്‌ലൈൻ ഡാറ്റ പരിശോധിക്കുക.' : value;
   }
 
   Future<void> loadTimes(PrayerPlace place) async {
@@ -341,10 +312,10 @@ class _DownloadPanel extends StatelessWidget {
       Row(children: [
         const Icon(Icons.download_for_offline_outlined, color: _green),
         const SizedBox(width: 9),
-        const Expanded(child: Text('ഓഫ്‌ലൈനായി ഉപയോഗിക്കാൻ ഡാറ്റ ഡൗൺലോഡ് ചെയ്യുക', style: TextStyle(color: _green, fontWeight: FontWeight.w800, fontSize: 13))),
+        const Expanded(child: Text('ഓഫ്‌ലൈൻ ഡാറ്റ ആപ്പിൽ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്', style: TextStyle(color: _green, fontWeight: FontWeight.w800, fontSize: 13))),
       ]),
       const SizedBox(height: 6),
-      Text(cached > 0 ? '$cached സ്ഥലങ്ങളുടെ ഡാറ്റ ഉപകരണത്തിൽ സേവ് ചെയ്തിട്ടുണ്ട്.' : 'എല്ലാ സ്ഥലങ്ങളുടെയും സമയങ്ങൾ ഒരിക്കൽ ഡൗൺലോഡ് ചെയ്ത് സൂക്ഷിക്കുക.',
+      Text(cached > 0 ? '$cached സ്ഥലങ്ങളുടെ ഡാറ്റ ഉപകരണത്തിൽ സേവ് ചെയ്തിട്ടുണ്ട്.' : 'എല്ലാ 140 സ്ഥലങ്ങളുടെയും ഡാറ്റ ആപ്പിനുള്ളിൽ തന്നെ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്.',
         style: const TextStyle(color: _muted, fontSize: 11)),
       if (downloading) ...[
         const SizedBox(height: 10),
@@ -356,7 +327,7 @@ class _DownloadPanel extends StatelessWidget {
         SizedBox(width: double.infinity, child: FilledButton.icon(
           onPressed: onDownload,
           icon: const Icon(Icons.download_rounded),
-          label: Text(cached >= 140 ? 'ഡാറ്റ വീണ്ടും അപ്ഡേറ്റ് ചെയ്യുക' : 'മുഴുവൻ ഡാറ്റ ഡൗൺലോഡ് ചെയ്യുക'),
+          label: Text(cached >= 140 ? 'ഓഫ്‌ലൈൻ ഡാറ്റ പരിശോധിക്കുക' : 'മുഴുവൻ ഡാറ്റ ഡൗൺലോഡ് ചെയ്യുക'),
           style: FilledButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white),
         )),
       ],

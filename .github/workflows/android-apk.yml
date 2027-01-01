@@ -24,6 +24,21 @@ jobs:
       - name: Generate Android and Web platform files
         run: flutter create --platforms=android,web --org app.niskarasamayam .
 
+      - name: Checkout Kerala Azan data source
+        uses: actions/checkout@v4
+        with:
+          repository: Its-me-nishmal/KERALA-AZAN-DATA
+          ref: 6fdbc300934ed3f03c06c7cd7e6d6527f868299f
+          path: data-source
+          persist-credentials: false
+
+      - name: Bundle all 140 Kerala locations for offline use
+        run: |
+          mkdir -p assets/prayer_data
+          cp data-source/index.json assets/prayer_data/index.json
+          cp data-source/[0-9]*.json assets/prayer_data/
+          echo "Bundled $(find assets/prayer_data -maxdepth 1 -name '*.json' | wc -l) JSON files"
+
       - name: Install dependencies
         run: flutter pub get
 
