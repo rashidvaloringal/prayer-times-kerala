@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _apiBase = 'https://its-me-nishmal.github.io/KERALA-AZAN-DATA';
@@ -10,7 +11,7 @@ const _ink = Color(0xFF14231E);
 const _muted = Color(0xFF718078);
 DateTime _keralaNow() => DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
 
-void main() { WidgetsFlutterBinding.ensureInitialized(); runApp(const NiskaraSamayamApp()); }
+Future<void> main() async { WidgetsFlutterBinding.ensureInitialized(); await initializeDateFormatting('ml'); runApp(const NiskaraSamayamApp()); }
 
 class NiskaraSamayamApp extends StatelessWidget {
   const NiskaraSamayamApp({super.key});
@@ -22,7 +23,6 @@ class NiskaraSamayamApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: _green, brightness: Brightness.light),
       scaffoldBackgroundColor: const Color(0xFFF5F7F4),
       appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F7F4), foregroundColor: _ink, elevation: 0),
-      cardTheme: CardTheme(color: Colors.white, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
       textTheme: const TextTheme(headlineSmall: TextStyle(color: _ink, fontWeight: FontWeight.w800), titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
     ),
     home: const PrayerHomePage(),
@@ -227,11 +227,11 @@ class _LocationCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Row(children: [
-          Container(width: 48, height: 48, decoration: BoxDecoration(color: Colors.white.withOpacity(.14), borderRadius: BorderRadius.circular(15)),
+          Container(width: 48, height: 48, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(15)),
             child: const Icon(Icons.location_on_outlined, color: Colors.white, size: 25)),
           const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(place.district, style: TextStyle(color: Colors.white.withOpacity(.75), fontSize: 12, fontWeight: FontWeight.w600)),
+            Text(place.district, style: TextStyle(color: Colors.white.withValues(alpha: .75), fontSize: 12, fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
             Text(place.name, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
           ])),
