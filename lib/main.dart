@@ -4,8 +4,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
-const _rawBase = 'https://raw.githubusercontent.com/Its-me-nishmal/KERALA-AZAN-DATA/main';
-const _pagesBase = 'https://its-me-nishmal.github.io/KERALA-AZAN-DATA';
 const _green = Color(0xFF075E48);
 const _ink = Color(0xFF14231E);
 const _muted = Color(0xFF718078);
