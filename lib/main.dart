@@ -239,11 +239,23 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
         if (mounted) setState(() { downloadDone = done; downloadTotal = total; });
       });
       if (mounted) {
-        setState(() { downloading = false; offline = true; });
+        final list = await repository.places();
+        final previousId = selected?.id;
+        final chosen = list.firstWhere(
+          (place) => place.id == previousId,
+          orElse: () => list.firstWhere((place) => place.id == '408', orElse: () => list.first),
+        );
+        setState(() {
+          places = list;
+          selected = chosen;
+          loading = false;
+          downloading = false;
+          offline = true;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('$count സ്ഥലങ്ങളുടെ ഡാറ്റ ഫോണിൽ സേവ് ചെയ്തു. ഇനി ഇന്റർനെറ്റ് ആവശ്യമില്ല.')),
         );
-        if (selected != null) await loadTimes(selected!);
+        await loadTimes(chosen);
       }
     } catch (e) {
       if (mounted) setState(() { downloading = false; error = _friendly(e); });
