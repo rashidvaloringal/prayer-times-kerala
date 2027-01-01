@@ -1,0 +1,11 @@
+{
+  "name": "നിസ്കാര സമയം",
+  "short_name": "നിസ്കാര സമയം",
+  "description": "കേരളത്തിലെ നിസ്കാര സമയങ്ങൾ",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F7F8F6",
+  "theme_color": "#176B52",
+  "orientation": "portrait-primary",
+  "icons": [{"src":"icons/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
