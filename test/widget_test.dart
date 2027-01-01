@@ -1,14 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:niskara_samayam/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
-    SharedPreferences.setMockInitialValues({});
     await initializeDateFormatting('ml');
+    final directory = await Directory.systemTemp.createTemp('niskara-samayam-test-');
+    Hive.init(directory.path);
+    await Hive.openBox<String>('kerala_prayer_data');
+  });
+
+  tearDownAll(() async {
+    await Hive.close();
   });
 
   testWidgets('app starts with the Malayalam product shell', (tester) async {
