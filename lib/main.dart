@@ -234,7 +234,6 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
             const SizedBox(height: 14),
             ListTile(leading: const Icon(Icons.location_on_outlined, color: _forest), title: const Text('സ്ഥലം മാറ്റുക'), subtitle: Text(selected?.name ?? ''), onTap: () { Navigator.pop(context); pickPlace(); }),
             ListTile(leading: const Icon(Icons.calendar_month_outlined, color: _forest), title: const Text('തീയതി തിരഞ്ഞെടുക്കുക'), onTap: () { Navigator.pop(context); pickDate(); }),
-            const ListTile(leading: Icon(Icons.offline_pin_outlined, color: _forest), title: Text('ഓഫ്‌ലൈൻ ഡാറ്റ'), subtitle: Text('140 സ്ഥലങ്ങളുടെ ഡാറ്റ ആപ്പിനുള്ളിൽ ഉൾപ്പെടുത്തിയിരിക്കുന്നു.')),
             const ListTile(leading: Icon(Icons.info_outline, color: _forest), title: Text('ഡാറ്റാ ഉറവിടം'), subtitle: Text('Kerala Azan Data · സമസ്ത സമയപ്പട്ടിക')),
           ]),
         ),
@@ -263,7 +262,7 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
                 const SizedBox(width: 11),
                 const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('നിസ്കാര സമയം', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
-                  Text('കേരളം · Offline', style: TextStyle(color: Color(0xFFB9D8CE), fontSize: 11, fontWeight: FontWeight.w500)),
+                  Text('കേരളം', style: TextStyle(color: Color(0xFFB9D8CE), fontSize: 11, fontWeight: FontWeight.w500)),
                 ])),
               ]),
               actions: [
@@ -300,7 +299,6 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
                 const SizedBox(height: 23),
                 Row(children: [
                   const Expanded(child: Text('നിസ്കാര സമയങ്ങൾ', style: TextStyle(color: _ink, fontSize: 19, fontWeight: FontWeight.w800))),
-                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(30)), child: const Row(children: [Icon(Icons.offline_pin_rounded, size: 14, color: _forest), SizedBox(width: 5), Text('ഓഫ്‌ലൈൻ', style: TextStyle(color: _forest, fontSize: 11, fontWeight: FontWeight.w700))])),
                 ]),
                 const SizedBox(height: 11),
                 if (loadingTimes) const Padding(padding: EdgeInsets.all(35), child: Center(child: CircularProgressIndicator(color: _forest)))
