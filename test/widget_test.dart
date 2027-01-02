@@ -13,6 +13,6 @@ void main() {
     await tester.pumpWidget(const NiskaraSamayamApp());
     await tester.pump();
     expect(find.text('നിസ്കാര സമയം'), findsOneWidget);
-    expect(find.text('കേരളം · Offline'), findsOneWidget);
+    expect(find.text('കേരളം'), findsOneWidget);
   });
 }
