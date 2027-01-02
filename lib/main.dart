@@ -293,7 +293,7 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
                 const SizedBox(height: 16),
                 _NextPrayerCard(
                   prayerName: next?.prayer.name ?? 'ഇന്നത്തെ നിസ്കാരങ്ങൾ',
-                  time: next == null ? '—' : next.prayerTimeLabel,
+                  time: next == null ? '—' : DateFormat('hh:mm a').format(next.time),
                   countdown: next == null ? 'അടുത്ത സമയത്തിനായി കാത്തിരിക്കുന്നു' : 'അടുത്ത നിസ്കാരത്തിന്  ${_countdown(next.time)}',
                   nowLabel: DateFormat('hh:mm:ss a').format(now),
                 ),
