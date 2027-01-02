@@ -1,0 +1,34 @@
+name: Import QCF V1 fonts
+
+on:
+  push:
+    paths:
+      - ".github/workflows/import-qcf-v1-fonts.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  import-fonts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download QCF V1 fonts from source repository
+        run: |
+          mkdir -p quran-data/fonts/qcf-v1
+          curl -L --fail --retry 3 https://github.com/rashidvaloringal/Hifz-Track-v3-/archive/refs/heads/main.zip -o /tmp/source.zip
+          unzip -q /tmp/source.zip -d /tmp/source
+          cp /tmp/source/Hifz-Track-v3--main/www/fonts/qcf-v1/p*.woff2 quran-data/fonts/qcf-v1/
+          test "$(find quran-data/fonts/qcf-v1 -maxdepth 1 -type f -name 'p*.woff2' | wc -l)" -eq 604
+
+      - name: Commit all 604 fonts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add quran-data/fonts/qcf-v1
+          git commit -m "Add all 604 QCF V1 page fonts" || exit 0
+          git push
