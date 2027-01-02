@@ -1,12 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
-const _green = Color(0xFF075E48);
-const _ink = Color(0xFF14231E);
-const _muted = Color(0xFF718078);
+const _forest = Color(0xFF073F3B);
+const _forestLight = Color(0xFF0B5A51);
+const _mint = Color(0xFFE4F2EB);
+const _canvas = Color(0xFFF4F7F5);
+const _ink = Color(0xFF172522);
+const _muted = Color(0xFF71817B);
+
 DateTime _keralaNow() => DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
 
 Future<void> main() async {
@@ -17,19 +23,17 @@ Future<void> main() async {
 
 class NiskaraSamayamApp extends StatelessWidget {
   const NiskaraSamayamApp({super.key});
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'നിസ്കാര സമയം',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: _green, brightness: Brightness.light),
-      scaffoldBackgroundColor: const Color(0xFFF5F7F4),
-      appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF5F7F4), foregroundColor: _ink, elevation: 0),
-      textTheme: const TextTheme(
-        headlineSmall: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-        titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      ),
+      colorScheme: ColorScheme.fromSeed(seedColor: _forest, brightness: Brightness.light),
+      scaffoldBackgroundColor: _canvas,
+      fontFamily: 'Roboto',
+      appBarTheme: const AppBarTheme(backgroundColor: _forest, foregroundColor: Colors.white, elevation: 0),
     ),
     home: const PrayerHomePage(),
   );
@@ -47,20 +51,13 @@ class PrayerData {
 }
 
 class KeralaPrayerRepository {
-  static const int _locationCount = 140;
+  static const int locationCount = 140;
 
-  Future<String> _get(String path) async {
-    // All prayer data is bundled into the APK/PWA at build time.
-    // Runtime never contacts a server or requires an internet connection.
-    return rootBundle.loadString('assets/prayer_data/$path');
-  }
+  Future<String> _read(String path) => rootBundle.loadString('assets/prayer_data/$path');
 
   Future<List<PrayerPlace>> places() async {
-    final raw = await _get('index.json');
-    final decoded = jsonDecode(raw);
-    if (decoded is! List) {
-      throw const FormatException('സ്ഥലങ്ങളുടെ പട്ടിക ശരിയായ രൂപത്തിലല്ല.');
-    }
+    final decoded = jsonDecode(await _read('index.json'));
+    if (decoded is! List) throw const FormatException('സ്ഥലങ്ങളുടെ പട്ടിക വായിക്കാൻ കഴിഞ്ഞില്ല.');
     final result = <PrayerPlace>[];
     for (final district in decoded) {
       if (district is! Map || district['locations'] is! List) continue;
@@ -74,17 +71,16 @@ class KeralaPrayerRepository {
         }
       }
     }
-    if (result.length != _locationCount) {
-      throw FormatException('ഡാറ്റയിൽ $_locationCount സ്ഥലങ്ങൾ പ്രതീക്ഷിച്ചു; ${result.length} ലഭിച്ചു.');
+    if (result.length != locationCount) {
+      throw FormatException('Offline ഡാറ്റ അപൂർണ്ണമാണ്: ${result.length}/$locationCount സ്ഥലങ്ങൾ.');
     }
     return result;
   }
 
   Future<PrayerData> day(String id, DateTime date) async {
-    final raw = await _get('$id.json');
-    final decoded = jsonDecode(raw);
+    final decoded = jsonDecode(await _read('$id.json'));
     if (decoded is! Map || decoded['prayer_times'] is! List) {
-      throw const FormatException('നിസ്കാര സമയ ഡാറ്റയുടെ രൂപം ശരിയല്ല.');
+      throw FormatException('$id.json വായിക്കാൻ കഴിഞ്ഞില്ല.');
     }
     final key = DateFormat('MM-dd').format(date);
     for (final row in decoded['prayer_times']) {
@@ -93,50 +89,16 @@ class KeralaPrayerRepository {
         final times = <String, String>{};
         for (final field in fields) {
           final value = row[field];
-          if (value != null && value.toString().trim().isNotEmpty) {
-            times[field] = value.toString().trim();
+          if (value == null || value.toString().trim().isEmpty) {
+            throw FormatException('$field സമയം ലഭ്യമല്ല.');
           }
-        }
-        if (times.length != fields.length) {
-          throw Exception('ചില സമയങ്ങൾ ഡാറ്റയിൽ ലഭ്യമല്ല.');
+          times[field] = value.toString().trim();
         }
         return PrayerData(key, times);
       }
     }
-    throw Exception('ഈ തീയതിക്കുള്ള സമയം ഡാറ്റയിൽ ലഭ്യമല്ല.');
+    throw Exception('തിരഞ്ഞെടുത്ത തീയതിക്കുള്ള ഡാറ്റ ലഭ്യമല്ല.');
   }
-
-  Future<int> downloadAll(void Function(int done, int total) onProgress) async {
-    // Compatibility with the UI action: validate every bundled file locally.
-    final indexRaw = await _get('index.json');
-    final decoded = jsonDecode(indexRaw);
-    if (decoded is! List) throw const FormatException('സ്ഥലങ്ങളുടെ പട്ടിക ശരിയല്ല.');
-    final ids = <String>[];
-    for (final district in decoded) {
-      if (district is Map && district['locations'] is List) {
-        for (final item in district['locations']) {
-          if (item is Map && item['id'] != null) ids.add('${item['id']}');
-        }
-      }
-    }
-    if (ids.length != _locationCount) {
-      throw FormatException('എല്ലാ സ്ഥലങ്ങളുടെയും ഡാറ്റ ആപ്പിൽ ഉൾപ്പെട്ടിട്ടില്ല (${ids.length}/$_locationCount).');
-    }
-    var done = 0;
-    for (final id in ids) {
-      final raw = await _get('$id.json');
-      final json = jsonDecode(raw);
-      if (json is! Map || json['prayer_times'] is! List) {
-        throw FormatException('$id.json ഡാറ്റ ശരിയല്ല.');
-      }
-      done++;
-      onProgress(done, ids.length);
-    }
-    return ids.length;
-  }
-
-  bool get isDownloaded => true;
-  int get cachedLocations => _locationCount;
 }
 
 class PrayerHomePage extends StatefulWidget {
@@ -150,231 +112,321 @@ class _PrayerHomePageState extends State<PrayerHomePage> {
   List<PrayerPlace> places = [];
   PrayerPlace? selected;
   PrayerData? data;
-  bool loading = true, loadingTimes = false, downloading = false, offline = false;
-  int downloadDone = 0, downloadTotal = 0;
+  DateTime selectedDate = _keralaNow();
+  Timer? clock;
+  DateTime now = _keralaNow();
+  bool loading = true, loadingTimes = false;
   String? error;
 
-  static const prayers = [
-    _Prayer('fajr', 'ഫജർ', 'Fajr', Icons.nightlight_round),
-    _Prayer('sunrise', 'സൂര്യോദയം', 'Sunrise', Icons.wb_sunny_outlined),
-    _Prayer('dhuhr', 'ളുഹർ', 'Dhuhr', Icons.wb_sunny),
-    _Prayer('asr', 'അസർ', 'Asr', Icons.wb_twilight),
-    _Prayer('maghrib', 'മഗ്‌രിബ്', 'Maghrib', Icons.nights_stay_outlined),
-    _Prayer('isha', 'ഇശാ', 'Isha', Icons.dark_mode_outlined),
+  static const prayerItems = [
+    _Prayer('fajr', 'ഫജർ', 'Fajr', Icons.dark_mode_rounded, 'പ്രഭാതം'),
+    _Prayer('sunrise', 'സൂര്യോദയം', 'Sunrise', Icons.wb_sunny_outlined, 'സൂര്യോദയം'),
+    _Prayer('dhuhr', 'ളുഹർ', 'Dhuhr', Icons.wb_sunny_rounded, 'ഉച്ച'),
+    _Prayer('asr', 'അസർ', 'Asr', Icons.wb_twilight_rounded, 'വൈകുന്നേരം'),
+    _Prayer('maghrib', 'മഗ്‌രിബ്', 'Maghrib', Icons.nights_stay_rounded, 'സൂര്യാസ്തമയം'),
+    _Prayer('isha', 'ഇശാ', 'Isha', Icons.nightlight_round, 'രാത്രി'),
   ];
 
   @override
-  void initState() { super.initState(); initialize(); }
+  void initState() {
+    super.initState();
+    clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => now = _keralaNow());
+    });
+    initialize();
+  }
+
+  @override
+  void dispose() {
+    clock?.cancel();
+    super.dispose();
+  }
 
   Future<void> initialize() async {
     try {
       final list = await repository.places();
       if (!mounted) return;
-      setState(() {
-        places = list;
-        selected = list.firstWhere((p) => p.id == '408', orElse: () => list.first);
-        loading = false;
-      });
-      await loadTimes(selected!);
+      final chosen = list.firstWhere((p) => p.id == '408', orElse: () => list.first);
+      setState(() { places = list; selected = chosen; loading = false; });
+      await loadTimes(chosen, selectedDate);
     } catch (e) {
-      if (mounted) setState(() { loading = false; error = _friendly(e); });
+      if (mounted) setState(() { loading = false; error = e.toString().replaceFirst('FormatException: ', ''); });
     }
   }
 
-  String _friendly(Object e) {
-    final value = e.toString().replaceFirst('Exception: ', '');
-    return value.length > 180 ? 'ഡാറ്റ ലഭിച്ചില്ല. ഇന്റർനെറ്റ് പരിശോധിക്കുക അല്ലെങ്കിൽ ഓഫ്‌ലൈൻ ഡാറ്റ പരിശോധിക്കുക.' : value;
-  }
-
-  Future<void> loadTimes(PrayerPlace place) async {
-    setState(() { selected = place; loadingTimes = true; error = null; offline = false; });
+  Future<void> loadTimes(PrayerPlace place, DateTime date) async {
+    setState(() { selected = place; selectedDate = date; loadingTimes = true; error = null; });
     try {
-      final result = await repository.day(place.id, _keralaNow());
-      if (mounted) setState(() {
-        data = result;
-        loadingTimes = false;
-        offline = !repository.isDownloaded;
-      });
+      final result = await repository.day(place.id, date);
+      if (mounted) setState(() { data = result; loadingTimes = false; });
     } catch (e) {
-      if (mounted) setState(() { loadingTimes = false; error = _friendly(e); });
+      if (mounted) setState(() { loadingTimes = false; error = e.toString().replaceFirst('Exception: ', ''); });
     }
   }
 
-  Future<void> downloadAll() async {
-    if (downloading) return;
-    setState(() { downloading = true; downloadDone = 0; downloadTotal = 0; error = null; });
-    try {
-      final count = await repository.downloadAll((done, total) {
-        if (mounted) setState(() { downloadDone = done; downloadTotal = total; });
-      });
-      if (mounted) {
-        final list = await repository.places();
-        final previousId = selected?.id;
-        final chosen = list.firstWhere(
-          (place) => place.id == previousId,
-          orElse: () => list.firstWhere((place) => place.id == '408', orElse: () => list.first),
-        );
-        setState(() {
-          places = list;
-          selected = chosen;
-          loading = false;
-          downloading = false;
-          offline = true;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$count സ്ഥലങ്ങളുടെ ഡാറ്റ ഫോണിൽ സേവ് ചെയ്തു. ഇനി ഇന്റർനെറ്റ് ആവശ്യമില്ല.')),
-        );
-        await loadTimes(chosen);
+  DateTime? _at(String key, String value) {
+    final parts = value.split(':');
+    if (parts.length != 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return null;
+    var hour = h;
+    if (key == 'asr' || key == 'maghrib' || key == 'isha') hour += 12;
+    return DateTime(selectedDate.year, selectedDate.month, selectedDate.day, hour, m);
+  }
+
+  ({_Prayer prayer, DateTime time})? get nextPrayer {
+    if (data == null) return null;
+    const keys = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+    for (final key in keys) {
+      final value = data!.times[key];
+      if (value == null) continue;
+      final at = _at(key, value);
+      if (at != null && at.isAfter(now)) {
+        return (prayer: prayerItems.firstWhere((p) => p.key == key), time: at);
       }
-    } catch (e) {
-      if (mounted) setState(() { downloading = false; error = _friendly(e); });
     }
+    return null;
   }
 
-  Future<void> choosePlace() async {
-    final place = await showModalBottomSheet<PrayerPlace>(
-      context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+  String _countdown(DateTime target) {
+    var seconds = target.difference(now).inSeconds;
+    if (seconds < 0) seconds = 0;
+    final h = seconds ~/ 3600;
+    final m = (seconds % 3600) ~/ 60;
+    final s = seconds % 60;
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> pickPlace() async {
+    final result = await showModalBottomSheet<PrayerPlace>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => _PlacePicker(places: places, selected: selected),
     );
-    if (place != null && mounted) await loadTimes(place);
+    if (result != null && mounted) await loadTimes(result, selectedDate);
+  }
+
+  Future<void> pickDate() async {
+    final result = await showDatePicker(
+      context: context,
+      initialDate: selectedDate,
+      firstDate: DateTime(2027, 1, 1),
+      lastDate: DateTime(2060, 12, 31),
+      helpText: 'തീയതി തിരഞ്ഞെടുക്കുക',
+      cancelText: 'റദ്ദാക്കുക',
+      confirmText: 'ശരി',
+    );
+    if (result != null && selected != null && mounted) await loadTimes(selected!, result);
+  }
+
+  void showSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('ക്രമീകരണങ്ങൾ', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: _ink)),
+            const SizedBox(height: 14),
+            ListTile(leading: const Icon(Icons.location_on_outlined, color: _forest), title: const Text('സ്ഥലം മാറ്റുക'), subtitle: Text(selected?.name ?? ''), onTap: () { Navigator.pop(context); pickPlace(); }),
+            ListTile(leading: const Icon(Icons.calendar_month_outlined, color: _forest), title: const Text('തീയതി തിരഞ്ഞെടുക്കുക'), onTap: () { Navigator.pop(context); pickDate(); }),
+            const ListTile(leading: Icon(Icons.offline_pin_outlined, color: _forest), title: Text('ഓഫ്‌ലൈൻ ഡാറ്റ'), subtitle: Text('140 സ്ഥലങ്ങളുടെ ഡാറ്റ ആപ്പിനുള്ളിൽ ഉൾപ്പെടുത്തിയിരിക്കുന്നു.')),
+            const ListTile(leading: Icon(Icons.info_outline, color: _forest), title: Text('ഡാറ്റാ ഉറവിടം'), subtitle: Text('Kerala Azan Data · സമസ്ത സമയപ്പട്ടിക')),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('EEEE, d MMMM yyyy', 'ml').format(_keralaNow());
+    final dateLabel = DateFormat('EEEE, d MMMM yyyy', 'ml').format(selectedDate);
+    final next = nextPrayer;
     return Scaffold(
-      appBar: AppBar(
-        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('നിസ്കാര സമയം', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-          Text('കേരളം', style: TextStyle(fontSize: 12, color: _muted)),
-        ]),
-        actions: [
-          IconButton(tooltip: 'പുതുക്കുക', onPressed: loadingTimes || selected == null ? null : () => loadTimes(selected!), icon: const Icon(Icons.refresh_rounded)),
-          const SizedBox(width: 6),
-        ],
-      ),
+      backgroundColor: _canvas,
       body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : places.isEmpty
-          ? ListView(padding: const EdgeInsets.all(18), children: [
-              _ErrorPanel(message: error ?? 'സ്ഥലങ്ങളുടെ പട്ടിക ലഭ്യമല്ല.', onRetry: initialize),
-              const SizedBox(height: 12),
-              _DownloadPanel(downloading: downloading, done: downloadDone, total: downloadTotal, onDownload: downloadAll),
-            ])
-          : RefreshIndicator(
-            onRefresh: () => selected == null ? initialize() : loadTimes(selected!),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-              children: [
-                Text(date, style: const TextStyle(color: _muted, fontWeight: FontWeight.w500)),
-                const SizedBox(height: 16),
-                _LocationCard(place: selected!, onTap: choosePlace),
-                const SizedBox(height: 16),
-                _DownloadPanel(downloading: downloading, done: downloadDone, total: downloadTotal, onDownload: downloadAll, cached: repository.cachedLocations),
-                const SizedBox(height: 22),
-                Row(children: [
-                  const Expanded(child: Text('ഇന്നത്തെ സമയങ്ങൾ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink))),
-                  if (offline) const _OfflineChip(),
-                ]),
-                const SizedBox(height: 12),
-                if (loadingTimes) const Padding(padding: EdgeInsets.symmetric(vertical: 52), child: Center(child: CircularProgressIndicator()))
-                else if (error != null) _ErrorPanel(message: error!, onRetry: () => loadTimes(selected!))
-                else if (data != null) ...prayers.map((p) => _PrayerTile(item: p, time: data!.times[p.key] ?? '--:--')),
-                const SizedBox(height: 16),
-                const Text('സമയങ്ങളുടെ ഉറവിടം: Kerala Azan Data. സംശയമുണ്ടെങ്കിൽ പ്രാദേശിക മഹല്ല് അറിയിപ്പുമായി ഒത്തുനോക്കുക.',
-                  textAlign: TextAlign.center, style: TextStyle(color: _muted, fontSize: 11, height: 1.5)),
+        ? const Center(child: CircularProgressIndicator(color: _forest))
+        : CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              expandedHeight: 116,
+              backgroundColor: _forest,
+              automaticallyImplyLeading: false,
+              titleSpacing: 18,
+              title: Row(children: [
+                Container(width: 42, height: 42, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .13), borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.mosque_rounded, color: Colors.white, size: 25)),
+                const SizedBox(width: 11),
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('നിസ്കാര സമയം', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+                  Text('കേരളം · Offline', style: TextStyle(color: Color(0xFFB9D8CE), fontSize: 11, fontWeight: FontWeight.w500)),
+                ])),
+              ]),
+              actions: [
+                IconButton(tooltip: 'ക്രമീകരണങ്ങൾ', onPressed: showSettings, icon: const Icon(Icons.tune_rounded, color: Colors.white)),
+                const SizedBox(width: 5),
               ],
+              flexibleSpace: FlexibleSpaceBar(
+                background: Container(
+                  decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [_forest, _forestLight])),
+                  child: const Align(alignment: Alignment.bottomRight, child: Padding(padding: EdgeInsets.only(right: 20, bottom: 12), child: Icon(Icons.blur_on_rounded, color: Color(0x223FFFFFF), size: 76))),
+                ),
+              ),
             ),
-          ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
+              sliver: SliverList.list(children: [
+                Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(dateLabel, style: const TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    const Text('അസ്സലാമു അലൈക്കും', style: TextStyle(color: _ink, fontSize: 21, fontWeight: FontWeight.w800)),
+                  ])),
+                  IconButton.filledTonal(onPressed: pickDate, icon: const Icon(Icons.calendar_month_outlined), tooltip: 'തീയതി'),
+                ]),
+                const SizedBox(height: 15),
+                _LocationSelector(place: selected!, onTap: pickPlace),
+                const SizedBox(height: 16),
+                _NextPrayerCard(
+                  prayerName: next?.prayer.name ?? 'ഇന്നത്തെ നിസ്കാരങ്ങൾ',
+                  time: next == null ? '—' : next.prayerTimeLabel,
+                  countdown: next == null ? 'അടുത്ത സമയത്തിനായി കാത്തിരിക്കുന്നു' : 'അടുത്ത നിസ്കാരത്തിന്  ${_countdown(next.time)}',
+                  nowLabel: DateFormat('hh:mm:ss a').format(now),
+                ),
+                const SizedBox(height: 23),
+                Row(children: [
+                  const Expanded(child: Text('നിസ്കാര സമയങ്ങൾ', style: TextStyle(color: _ink, fontSize: 19, fontWeight: FontWeight.w800))),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(30)), child: const Row(children: [Icon(Icons.offline_pin_rounded, size: 14, color: _forest), SizedBox(width: 5), Text('ഓഫ്‌ലൈൻ', style: TextStyle(color: _forest, fontSize: 11, fontWeight: FontWeight.w700))])),
+                ]),
+                const SizedBox(height: 11),
+                if (loadingTimes) const Padding(padding: EdgeInsets.all(35), child: Center(child: CircularProgressIndicator(color: _forest)))
+                else if (error != null) _ErrorCard(message: error!, onRetry: () => loadTimes(selected!, selectedDate))
+                else if (data != null) ...prayerItems.map((p) {
+                  final value = data!.times[p.key] ?? '--:--';
+                  final isNext = next?.prayer.key == p.key;
+                  return _PrayerRow(item: p, time: value, highlighted: isNext, subtitle: p.key == 'sunrise' ? 'സൂര്യോദയം' : null);
+                }),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFE6ECE8))),
+                  child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.verified_outlined, color: _forest, size: 20),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('സമയങ്ങൾ നൽകിയിരിക്കുന്ന കേരള സമയപ്പട്ടിക പ്രകാരമാണ്. പ്രാദേശിക മഹല്ല് അറിയിപ്പുമായി ഒത്തുനോക്കുക.', style: TextStyle(color: _muted, fontSize: 11, height: 1.5))),
+                  ]),
+                ),
+              ]),
+            ),
+          ],
+        ),
     );
   }
 }
 
 class _Prayer {
-  const _Prayer(this.key, this.name, this.english, this.icon);
-  final String key, name, english;
+  const _Prayer(this.key, this.name, this.english, this.icon, this.period);
+  final String key, name, english, period;
   final IconData icon;
+  String get prayerTimeLabel => english;
 }
 
-class _DownloadPanel extends StatelessWidget {
-  const _DownloadPanel({required this.downloading, required this.done, required this.total, required this.onDownload, this.cached = 0});
-  final bool downloading;
-  final int done, total, cached;
-  final VoidCallback onDownload;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(15),
-    decoration: BoxDecoration(color: const Color(0xFFE7F1EB), borderRadius: BorderRadius.circular(18)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Icon(Icons.download_for_offline_outlined, color: _green),
-        const SizedBox(width: 9),
-        const Expanded(child: Text('ഓഫ്‌ലൈൻ ഡാറ്റ ആപ്പിൽ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്', style: TextStyle(color: _green, fontWeight: FontWeight.w800, fontSize: 13))),
-      ]),
-      const SizedBox(height: 6),
-      Text(cached > 0 ? '$cached സ്ഥലങ്ങളുടെ ഡാറ്റ ഉപകരണത്തിൽ സേവ് ചെയ്തിട്ടുണ്ട്.' : 'എല്ലാ 140 സ്ഥലങ്ങളുടെയും ഡാറ്റ ആപ്പിനുള്ളിൽ തന്നെ ഉൾപ്പെടുത്തിയിട്ടുണ്ട്.',
-        style: const TextStyle(color: _muted, fontSize: 11)),
-      if (downloading) ...[
-        const SizedBox(height: 10),
-        LinearProgressIndicator(value: total == 0 ? null : done / total),
-        const SizedBox(height: 5),
-        Text('$done / $total സ്ഥലങ്ങൾ ഡൗൺലോഡ് ചെയ്തു', style: const TextStyle(fontSize: 11, color: _green)),
-      ] else ...[
-        const SizedBox(height: 10),
-        SizedBox(width: double.infinity, child: FilledButton.icon(
-          onPressed: onDownload,
-          icon: const Icon(Icons.download_rounded),
-          label: Text(cached >= 140 ? 'ഓഫ്‌ലൈൻ ഡാറ്റ പരിശോധിക്കുക' : 'മുഴുവൻ ഡാറ്റ ഡൗൺലോഡ് ചെയ്യുക'),
-          style: FilledButton.styleFrom(backgroundColor: _green, foregroundColor: Colors.white),
-        )),
-      ],
-    ]),
-  );
-}
-
-class _LocationCard extends StatelessWidget {
-  const _LocationCard({required this.place, required this.onTap});
+class _LocationSelector extends StatelessWidget {
+  const _LocationSelector({required this.place, required this.onTap});
   final PrayerPlace place;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Material(
-    color: _green, borderRadius: BorderRadius.circular(24),
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(18),
     child: InkWell(
-      onTap: onTap, borderRadius: BorderRadius.circular(24),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
         child: Row(children: [
-          Container(width: 48, height: 48, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(15)),
-            child: const Icon(Icons.location_on_outlined, color: Colors.white, size: 25)),
-          const SizedBox(width: 14),
+          Container(width: 40, height: 40, decoration: BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(13)), child: const Icon(Icons.place_rounded, color: _forest)),
+          const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(place.district, style: TextStyle(color: Colors.white.withValues(alpha: .75), fontSize: 12, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3),
-            Text(place.name, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+            const Text('നിങ്ങളുടെ സ്ഥലം', style: TextStyle(color: _muted, fontSize: 11)),
+            Text(place.name, style: const TextStyle(color: _ink, fontSize: 15, fontWeight: FontWeight.w800)),
+            Text(place.district, style: const TextStyle(color: _muted, fontSize: 11)),
           ])),
-          const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 28),
+          const Icon(Icons.keyboard_arrow_down_rounded, color: _forest),
         ]),
       ),
     ),
   );
 }
 
-class _PrayerTile extends StatelessWidget {
-  const _PrayerTile({required this.item, required this.time});
+class _NextPrayerCard extends StatelessWidget {
+  const _NextPrayerCard({required this.prayerName, required this.time, required this.countdown, required this.nowLabel});
+  final String prayerName, time, countdown, nowLabel;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(25),
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [_forest, Color(0xFF126B5D)]),
+      boxShadow: [BoxShadow(color: _forest.withValues(alpha: .16), blurRadius: 18, offset: const Offset(0, 8))],
+    ),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.schedule_rounded, color: Color(0xFFB9D8CE), size: 17),
+        const SizedBox(width: 7),
+        const Text('ഇപ്പോഴത്തെ സമയം', style: TextStyle(color: Color(0xFFB9D8CE), fontSize: 12, fontWeight: FontWeight.w600)),
+        const Spacer(),
+        Text(nowLabel, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+      ]),
+      const SizedBox(height: 20),
+      Text('അടുത്ത നിസ്കാരം', style: TextStyle(color: Colors.white.withValues(alpha: .75), fontSize: 12)),
+      const SizedBox(height: 4),
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(child: Text(prayerName, style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w800))),
+        Text(time, style: const TextStyle(color: Color(0xFFE1F3E9), fontSize: 17, fontWeight: FontWeight.w700)),
+      ]),
+      const SizedBox(height: 13),
+      Container(height: 1, color: Colors.white.withValues(alpha: .18)),
+      const SizedBox(height: 12),
+      Row(children: [
+        const Icon(Icons.hourglass_bottom_rounded, color: Color(0xFFB9D8CE), size: 17),
+        const SizedBox(width: 8),
+        Text(countdown, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+      ]),
+    ]),
+  );
+}
+
+class _PrayerRow extends StatelessWidget {
+  const _PrayerRow({required this.item, required this.time, required this.highlighted, this.subtitle});
   final _Prayer item;
   final String time;
+  final bool highlighted;
+  final String? subtitle;
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 9),
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      leading: Container(width: 43, height: 43, decoration: BoxDecoration(color: const Color(0xFFEAF2ED), borderRadius: BorderRadius.circular(14)),
-        child: Icon(item.icon, color: _green, size: 21)),
-      title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-      subtitle: Text(item.english, style: const TextStyle(color: _muted, fontSize: 11)),
-      trailing: Text(time, style: const TextStyle(color: _green, fontSize: 18, fontWeight: FontWeight.w800)),
+    decoration: BoxDecoration(
+      color: highlighted ? _mint : Colors.white,
+      borderRadius: BorderRadius.circular(17),
+      border: Border.all(color: highlighted ? const Color(0xFFB8D8C8) : const Color(0xFFE8EEEA)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(children: [
+        Container(width: 42, height: 42, decoration: BoxDecoration(color: highlighted ? Colors.white : _canvas, borderRadius: BorderRadius.circular(13)), child: Icon(item.icon, color: _forest, size: 21)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(item.name, style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 15)),
+          Text(item.english, style: const TextStyle(color: _muted, fontSize: 10)),
+        ])),
+        if (highlighted) Container(margin: const EdgeInsets.only(right: 10), padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: const Text('അടുത്തത്', style: TextStyle(color: _forest, fontSize: 9, fontWeight: FontWeight.w800))),
+        Text(time, style: const TextStyle(color: _forest, fontSize: 18, fontWeight: FontWeight.w800)),
+      ]),
     ),
   );
 }
@@ -395,25 +447,35 @@ class _PlacePickerState extends State<_PlacePicker> {
       p.name.toLowerCase().contains(query.toLowerCase()) ||
       p.district.toLowerCase().contains(query.toLowerCase())).toList();
     return SafeArea(child: Container(
-      height: MediaQuery.sizeOf(context).height * .78,
-      decoration: const BoxDecoration(color: Color(0xFFF7F8F6), borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      height: MediaQuery.sizeOf(context).height * .8,
+      decoration: const BoxDecoration(color: _canvas, borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: const Color(0xFFD2D9D4), borderRadius: BorderRadius.circular(8)))),
+        Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: const Color(0xFFD1DBD5), borderRadius: BorderRadius.circular(8)))),
         const SizedBox(height: 18),
         const Text('സ്ഥലം തിരഞ്ഞെടുക്കുക', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: _ink)),
         const SizedBox(height: 12),
         TextField(onChanged: (v) => setState(() => query = v), decoration: InputDecoration(
-          hintText: 'സ്ഥലം അല്ലെങ്കിൽ ജില്ല തിരയുക', prefixIcon: const Icon(Icons.search), filled: true, fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
+          hintText: 'സ്ഥലം അല്ലെങ്കിൽ ജില്ല തിരയുക',
+          prefixIcon: const Icon(Icons.search, color: _forest),
+          filled: true, fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
+        )),
         const SizedBox(height: 10),
         Expanded(child: filtered.isEmpty ? const Center(child: Text('സ്ഥലം കണ്ടെത്തിയില്ല.')) : ListView.builder(
           itemCount: filtered.length,
           itemBuilder: (context, i) {
             final p = filtered[i];
-            return ListTile(title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(p.district),
-              trailing: p.id == widget.selected?.id ? const Icon(Icons.check_circle, color: _green) : null,
-              onTap: () => Navigator.pop(context, p));
+            return Card(
+              color: Colors.white,
+              elevation: 0,
+              child: ListTile(
+                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(p.district),
+                trailing: p.id == widget.selected?.id ? const Icon(Icons.check_circle, color: _forest) : null,
+                onTap: () => Navigator.pop(context, p),
+              ),
+            );
           },
         )),
       ]),
@@ -421,26 +483,19 @@ class _PlacePickerState extends State<_PlacePicker> {
   }
 }
 
-class _OfflineChip extends StatelessWidget {
-  const _OfflineChip();
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(color: const Color(0xFFFFF2D8), borderRadius: BorderRadius.circular(30)),
-    child: const Text('സേവ് ചെയ്ത ഡാറ്റ', style: TextStyle(fontSize: 11, color: Color(0xFF805500), fontWeight: FontWeight.w700)),
-  );
-}
-
-class _ErrorPanel extends StatelessWidget {
-  const _ErrorPanel({required this.message, required this.onRetry});
+class _ErrorCard extends StatelessWidget {
+  const _ErrorCard({required this.message, required this.onRetry});
   final String message;
   final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
     child: Column(children: [
-      const Icon(Icons.cloud_off_outlined, size: 34, color: _muted), const SizedBox(height: 10),
-      Text(message, textAlign: TextAlign.center), const SizedBox(height: 12),
+      const Icon(Icons.error_outline_rounded, color: _forest, size: 30),
+      const SizedBox(height: 8),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: _ink)),
+      const SizedBox(height: 10),
       FilledButton.tonalIcon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('വീണ്ടും ശ്രമിക്കുക')),
     ]),
   );

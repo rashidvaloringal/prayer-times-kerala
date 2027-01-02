@@ -9,10 +9,10 @@ void main() {
     await initializeDateFormatting('ml');
   });
 
-  testWidgets('app starts with the Malayalam product shell', (tester) async {
+  testWidgets('modern Malayalam prayer dashboard opens', (tester) async {
     await tester.pumpWidget(const NiskaraSamayamApp());
     await tester.pump();
     expect(find.text('നിസ്കാര സമയം'), findsOneWidget);
-    expect(find.text('കേരളം'), findsOneWidget);
+    expect(find.text('കേരളം · Offline'), findsOneWidget);
   });
 }
